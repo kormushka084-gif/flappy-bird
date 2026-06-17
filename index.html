@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Flappy Bro</title>
+    <style>
+        body { text-align: center; background-color: #222; margin-top: 50px; }
+        canvas { background-color: #70c5ce; border: 2px solid white; } 
+    </style>
+</head>
+<body>
+
+    <canvas id="gameCanvas" width="400" height="500"></canvas>
+
+    <script>
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+        ctx.imageSmoothingEnabled = false; // Вимикаємо розмиття пікселів
+
+        // 🎨 ЗАВАНТАЖУЄМО КАРТИНКИ
+        const bgImg = new Image();
+        bgImg.src = "back.png"; 
+
+        const birdImg = new Image();
+        birdImg.src = "birdanimation.png"; 
+
+        const pipeImg = new Image();
+        pipeImg.src = "pipe.png";
+
+        // Пташка (змінили розміри на 34x24)
+        let bird = {
+            x: 50,
+            y: 150,
+            width: 34,
+            height: 24,
+            velocity: 0,  
+            gravity: 0.3,
+            frame: 0 // 🛑 ДОДАЛИ: Поточний кадр анімації (0, 1 або 2)
+        };
+
+        let pipes = []; 
+        let frames = 0; 
+        let isGameOver = false;
+        let score = 0; 
+
+        document.addEventListener("keydown", function(event) {
+            if (event.code === "Enter" && isGameOver) {
+                location.reload(); 
+            }
+            if (event.code === "Space" && !isGameOver) {
+                bird.velocity = -6; 
+            }
+        });
+
+        document.addEventListener("touchstart", function(event) {
+            if (isGameOver) {
+                location.reload(); // Якщо вмерли - перезапуск
+            } else {
+                bird.velocity = -8; // Якщо граємо - стрибок
+            }
+        });
+
+        function update() {
+            if (isGameOver) return; 
+
+            bird.velocity += bird.gravity;
+            bird.y += bird.velocity; 
+            // ТАЙМЕР
+            frames++;
+
+            // 🛑 АНІМАЦІЯ ПТАШКИ: Кожні 10 кадрів міняємо картинку
+            if (frames % 10 === 0) {
+                // Математичний трюк: 0 -> 1 -> 2 -> 0 -> 1...
+                bird.frame = (bird.frame + 1) % 3; 
+            }
+
+            if (frames % 90 === 0) {
+                let gapPosition = Math.floor(Math.random() * 250) + 50; 
+                let gapSize = 150; 
+                pipes.push({
+                    x: canvas.width, 
+                    topHeight: gapPosition, 
+                    bottomY: gapPosition + gapSize, 
+                    width: 52,
+                    passed: false 
+                });
+            }
+
+            for (let i = 0; i < pipes.length; i++) {
+                let p = pipes[i]; 
+                p.x -= 3; 
+
+                if (bird.x + bird.width > p.x && bird.x < p.x + p.width) {
+                    if (bird.y < p.topHeight || bird.y + bird.height > p.bottomY) {
+                        isGameOver = true; 
+                    }
+                }
+
+                if (p.x + p.width < bird.x && !p.passed) {
+                    score++; 
+                    p.passed = true; 
+                }
+            }
+
+            if (bird.y + bird.height >= canvas.height || bird.y <= 0) {
+                isGameOver = true; 
+            }
+        }
+
+        function draw() {
+            // 1. МАЛЮЄМО ФОН (на весь екран)
+            ctx.drawImage(bgImg, 0, 0, canvas.width, canvas.height);
+
+            // 2. МАЛЮЄМО ТРУБИ
+            for (let i = 0; i < pipes.length; i++) {
+                let p = pipes[i];
+                
+                // НИЖНЯ ТРУБА (малюємо як звичайно)
+                ctx.drawImage(pipeImg, p.x, p.bottomY, p.width, canvas.height - p.bottomY);
+
+                // ВЕРХНЯ ТРУБА (Магія перевертання)
+                ctx.save(); // Зберігаємо нормальний стан дошки
+                ctx.translate(p.x, p.topHeight); // Переносимо центр координат до дірки
+                ctx.scale(1, -1); // Перевертаємо дошку догори дриґом по вертикалі!
+                // Малюємо трубу (вона намалюється "вниз головою" від дірки до стелі)
+                ctx.drawImage(pipeImg, 0, 0, p.width, p.topHeight);
+                ctx.restore(); // Повертаємо дошку в нормальний стан
+            }
+
+            // 3. МАЛЮЄМО ПТАШКУ (Вирізаємо кадр зі Спрайт-листа)
+            // Картинка має 3 кадри. Ширина одного кадру = загальна ширина / 3
+            let sourceWidth = birdImg.width / 3; 
+            let sourceHeight = birdImg.height;
+            // Рахуємо, звідки починати вирізати (якщо кадр 1, то відступаємо одну ширину)
+            let sourceX = bird.frame * sourceWidth; 
+
+            // Супер-команда: (картинка, звідки_X, звідки_Y, ширина_вирізу, висота_вирізу, куди_X, куди_Y, розмір_на_екрані_Ш, розмір_на_екрані_В)
+            ctx.drawImage(birdImg, sourceX, 0, sourceWidth, sourceHeight, bird.x, bird.y, bird.width, bird.height);
+
+            // 4. МАЛЮЄМО РАХУНОК
+            ctx.fillStyle = "white"; 
+            ctx.font = "bold 40px Arial"; 
+            ctx.lineWidth = 2;
+            ctx.fillText(score, 180, 50); 
+            ctx.strokeText(score, 180, 50); // Додаємо чорну обводку тексту, щоб було видно на фоні
+            
+            // 5. МАЛЮЄМО GAME OVER
+            if (isGameOver) {
+                ctx.fillStyle = "white"; 
+                ctx.font = "bold 20px Arial"; 
+                ctx.fillText("ГРА ЗАКІНЧЕНА", 120, 200);
+                ctx.strokeText("ГРА ЗАКІНЧЕНА", 120, 200);
+                ctx.fillText("Натисніть ENTER", 115, 240);
+                ctx.strokeText("Натисніть ENTER", 115, 240);
+            }
+        }
+
+        function gameLoop() {
+            update(); 
+            draw();   
+            requestAnimationFrame(gameLoop); 
+        }
+
+        gameLoop();
+    </script>
+
+</body>
+</html>
